@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -81,7 +82,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -89,11 +89,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.osswt.keepspot.data.ItemRepository
 import com.osswt.keepspot.model.InventoryLogic
 import com.osswt.keepspot.model.ItemCategory
 import com.osswt.keepspot.model.Rooms
 import com.osswt.keepspot.model.StoredItem
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,21 +106,15 @@ private enum class AppDestination(val label: String, val icon: ImageVector) {
 }
 
 @Composable
-fun KeepSpotApp() {
-    val context = LocalContext.current
-    val repository = remember { ItemRepository(context.applicationContext) }
-    var storedItems by remember { mutableStateOf(repository.load()) }
+fun KeepSpotApp(viewModel: KeepSpotViewModel) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val storedItems = uiState.items
     var destination by rememberSaveable { mutableStateOf(AppDestination.SPOTS) }
     var selectedItem by remember { mutableStateOf<StoredItem?>(null) }
     var editingItem by remember { mutableStateOf<StoredItem?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    fun updateItems(newItems: List<StoredItem>) {
-        storedItems = newItems
-        repository.save(newItems)
-    }
 
     Scaffold(
         modifier = Modifier.testTag("keepSpotScaffold"),
@@ -150,31 +144,36 @@ fun KeepSpotApp() {
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        AnimatedContent(
-            targetState = destination,
-            label = "destination",
-            modifier = Modifier.padding(innerPadding),
-        ) { screen ->
-            when (screen) {
-                AppDestination.SPOTS -> SpotsScreen(
-                    allItems = storedItems,
-                    favoritesOnly = false,
-                    onItemClick = { selectedItem = it },
-                    onFavorite = { item ->
-                        updateItems(storedItems.map { if (it.id == item.id) it.copy(favorite = !it.favorite) else it })
-                    },
-                )
+        if (uiState.isLoading) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(innerPadding).testTag("inventoryLoading"),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            AnimatedContent(
+                targetState = destination,
+                label = "destination",
+                modifier = Modifier.padding(innerPadding),
+            ) { screen ->
+                when (screen) {
+                    AppDestination.SPOTS -> SpotsScreen(
+                        allItems = storedItems,
+                        favoritesOnly = false,
+                        onItemClick = { selectedItem = it },
+                        onFavorite = viewModel::toggleFavorite,
+                    )
 
-                AppDestination.FAVORITES -> SpotsScreen(
-                    allItems = storedItems,
-                    favoritesOnly = true,
-                    onItemClick = { selectedItem = it },
-                    onFavorite = { item ->
-                        updateItems(storedItems.map { if (it.id == item.id) it.copy(favorite = !it.favorite) else it })
-                    },
-                )
+                    AppDestination.FAVORITES -> SpotsScreen(
+                        allItems = storedItems,
+                        favoritesOnly = true,
+                        onItemClick = { selectedItem = it },
+                        onFavorite = viewModel::toggleFavorite,
+                    )
 
-                AppDestination.INSIGHTS -> InsightsScreen(storedItems)
+                    AppDestination.INSIGHTS -> InsightsScreen(storedItems)
+                }
             }
         }
     }
@@ -186,8 +185,7 @@ fun KeepSpotApp() {
                 item = latest,
                 onDismiss = { selectedItem = null },
                 onFound = {
-                    val now = System.currentTimeMillis()
-                    updateItems(storedItems.map { if (it.id == latest.id) it.copy(lastFoundAt = now, updatedAt = now) else it })
+                    viewModel.markFound(latest)
                     selectedItem = null
                     scope.launch { snackbarHostState.showSnackbar("Marked ${latest.name} as found") }
                 },
@@ -197,7 +195,7 @@ fun KeepSpotApp() {
                     showEditor = true
                 },
                 onDelete = {
-                    updateItems(storedItems.filterNot { it.id == latest.id })
+                    viewModel.deleteItem(latest)
                     selectedItem = null
                     scope.launch { snackbarHostState.showSnackbar("Removed ${latest.name}") }
                 },
@@ -212,19 +210,11 @@ fun KeepSpotApp() {
             existing = editingItem,
             onDismiss = { showEditor = false },
             onSave = { draft ->
-                val now = System.currentTimeMillis()
-                val saved = if (editingItem == null) {
-                    draft.copy(id = now, updatedAt = now)
-                } else {
-                    draft.copy(id = editingItem!!.id, favorite = editingItem!!.favorite, lastFoundAt = editingItem!!.lastFoundAt, updatedAt = now)
-                }
-                updateItems(
-                    if (editingItem == null) storedItems + saved
-                    else storedItems.map { if (it.id == saved.id) saved else it },
-                )
+                val wasNew = editingItem == null
+                val saved = viewModel.saveItem(draft, editingItem)
                 showEditor = false
                 scope.launch {
-                    snackbarHostState.showSnackbar(if (editingItem == null) "Saved ${saved.name}" else "Updated ${saved.name}")
+                    snackbarHostState.showSnackbar(if (wasNew) "Saved ${saved.name}" else "Updated ${saved.name}")
                 }
             },
         )

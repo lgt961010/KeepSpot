@@ -1,59 +1,72 @@
 package com.osswt.keepspot.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.osswt.keepspot.model.ItemCategory
 import com.osswt.keepspot.model.StoredItem
-import org.json.JSONArray
-import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
-class ItemRepository(context: Context) {
-    private val preferences = context.getSharedPreferences("keepspot_items", Context.MODE_PRIVATE)
+class ItemRepository(
+    private val dao: StoredItemDao,
+    private val legacyStore: LegacyItemStore,
+    private val statePreferences: SharedPreferences,
+) {
+    private val initializationMutex = Mutex()
 
-    fun load(): List<StoredItem> {
-        val raw = preferences.getString(KEY_ITEMS, null) ?: return starterItems()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val item = array.getJSONObject(index)
-                    add(item.fromJson())
-                }
+    val items: Flow<List<StoredItem>> = flow {
+        initializeIfNeeded()
+        emitAll(dao.observeAll().map { entities -> entities.map(StoredItemEntity::toDomain) })
+    }.flowOn(Dispatchers.IO).distinctUntilChanged()
+
+    suspend fun upsert(item: StoredItem) {
+        initializeIfNeeded()
+        dao.upsert(item.toEntity())
+    }
+
+    suspend fun delete(id: Long) {
+        initializeIfNeeded()
+        dao.deleteById(id)
+    }
+
+    private suspend fun initializeIfNeeded() = initializationMutex.withLock {
+        if (statePreferences.getBoolean(KEY_ROOM_INITIALIZED, false)) return
+
+        if (dao.count() == 0) {
+            val initialItems = legacyStore.loadOrNull() ?: starterItems()
+            if (initialItems.isNotEmpty()) {
+                dao.upsertAll(initialItems.map(StoredItem::toEntity))
             }
-        }.getOrElse { starterItems() }
-    }
+        }
 
-    fun save(items: List<StoredItem>) {
-        val array = JSONArray()
-        items.forEach { array.put(it.toJson()) }
-        preferences.edit().putString(KEY_ITEMS, array.toString()).apply()
+        if (statePreferences.edit().putBoolean(KEY_ROOM_INITIALIZED, true).commit()) {
+            legacyStore.clear()
+        }
     }
-
-    private fun StoredItem.toJson() = JSONObject().apply {
-        put("id", id)
-        put("name", name)
-        put("room", room)
-        put("spot", spot)
-        put("category", category.name)
-        put("note", note)
-        put("favorite", favorite)
-        put("updatedAt", updatedAt)
-        if (lastFoundAt == null) put("lastFoundAt", JSONObject.NULL) else put("lastFoundAt", lastFoundAt)
-    }
-
-    private fun JSONObject.fromJson() = StoredItem(
-        id = optLong("id", System.nanoTime()),
-        name = optString("name"),
-        room = optString("room"),
-        spot = optString("spot"),
-        category = runCatching { ItemCategory.valueOf(optString("category")) }.getOrDefault(ItemCategory.OTHER),
-        note = optString("note"),
-        favorite = optBoolean("favorite"),
-        updatedAt = optLong("updatedAt", System.currentTimeMillis()),
-        lastFoundAt = if (isNull("lastFoundAt")) null else optLong("lastFoundAt"),
-    )
 
     companion object {
-        private const val KEY_ITEMS = "items_json_v1"
+        const val STATE_PREFERENCES_NAME = "keepspot_app_state"
+        const val KEY_ROOM_INITIALIZED = "room_initialized_v1"
+
+        fun create(context: Context): ItemRepository {
+            val applicationContext = context.applicationContext
+            val database = KeepSpotDatabase.create(applicationContext)
+            return ItemRepository(
+                dao = database.storedItemDao(),
+                legacyStore = LegacyItemStore(applicationContext),
+                statePreferences = applicationContext.getSharedPreferences(
+                    STATE_PREFERENCES_NAME,
+                    Context.MODE_PRIVATE,
+                ),
+            )
+        }
 
         fun starterItems(): List<StoredItem> {
             val now = System.currentTimeMillis()

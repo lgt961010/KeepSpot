@@ -12,7 +12,8 @@ exact storage spot so it can be found again in seconds.
 - Add, edit, inspect, and delete item records
 - Mark an item as found and track recent finds
 - View inventory totals and room-by-room distribution
-- Persist everything locally with Android SharedPreferences
+- Persist everything locally with Room, including migration from the original
+  SharedPreferences format
 - Use a clean Material 3 interface with light and dark theme support
 - Work completely offline with no account or network permission
 
@@ -48,10 +49,11 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ```text
 app/src/main/java/com/osswt/keepspot/
-|-- data/       SharedPreferences JSON persistence
+|-- data/       Room database, repository, and legacy-data migration
 |-- model/      Inventory data and pure filtering/statistics logic
-|-- ui/         Jetpack Compose screens and interactions
+|-- ui/         Jetpack Compose screens and lifecycle-aware ViewModel
 |-- ui/theme/   Material 3 color and typography system
+|-- KeepSpotApplication.kt
 `-- MainActivity.kt
 ```
 
@@ -60,7 +62,8 @@ app/src/main/java/com/osswt/keepspot/
 - Kotlin
 - Jetpack Compose
 - Material 3
-- Android SharedPreferences + JSON
+- Room + Kotlin Flow
+- Android ViewModel
 - JUnit and Compose UI testing
 
 ## Privacy
