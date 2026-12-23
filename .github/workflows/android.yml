@@ -1,4 +1,5 @@
-name: Build KeepSpot APK
+
+name: Build KeepSpot Chinese APK
 
 on:
   workflow_dispatch:
@@ -26,6 +27,119 @@ jobs:
       - name: Install Android SDK 36
         run: sdkmanager "platforms;android-36"
 
+      - name: Translate KeepSpot to Simplified Chinese
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          base = Path("app/src/main")
+          ui_file = base / "java/com/osswt/keepspot/ui/KeepSpotApp.kt"
+          model_file = base / "java/com/osswt/keepspot/model/StoredItem.kt"
+          strings_file = base / "res/values/strings.xml"
+
+          def replace_strings(path, pairs):
+              text = path.read_text(encoding="utf-8")
+              for old, new in pairs:
+                  source = '"' + old + '"'
+                  target = '"' + new + '"'
+                  if source not in text:
+                      raise RuntimeError(f"Translation source not found: {old}")
+                  text = text.replace(source, target)
+              path.write_text(text, encoding="utf-8")
+
+          ui_pairs = [
+              ("Spots", "物品"),
+              ("Favorites", "收藏"),
+              ("Insights", "统计"),
+              ("Add item", "添加物品"),
+              ("Marked ${latest.name} as found", "已找到：${latest.name}"),
+              ("Removed ${latest.name}", "已删除：${latest.name}"),
+              ("Saved ${saved.name}", "已保存：${saved.name}"),
+              ("Updated ${saved.name}", "已更新：${saved.name}"),
+              ("Saved spots", "我的收藏"),
+              ("Everything has a place.", "每件物品都有自己的位置"),
+              ("The items you want close at hand.", "把常用物品放在触手可及的地方。"),
+              ("Find what you need without searching twice.", "记录物品位置，不再反复寻找。"),
+              ("Search item, room, or exact spot", "搜索物品、房间或具体位置"),
+              ("All rooms", "全部房间"),
+              ("Matches", "搜索结果"),
+              ("Recently updated", "最近更新"),
+              ("Clear search", "清除搜索"),
+              ("Found ${relativeTime(it)}", "找到时间：${relativeTime(it)}"),
+              ("Remove ${item.name} from favorites", "取消收藏${item.name}"),
+              ("Add ${item.name} to favorites", "收藏${item.name}"),
+              ("No matching spot", "没有找到匹配的物品"),
+              ("No favorites yet", "还没有收藏"),
+              ("Your home map starts here", "从这里开始记录你的物品"),
+              ("Try another item, room, or location.", "试试其他物品名称、房间或位置。"),
+              ("Tap the star on an item you reach for often.", "点击物品旁边的星星即可收藏常用物品。"),
+              ("Add an item and record exactly where it lives.", "添加物品，并记录它的具体位置。"),
+              ("Your home, mapped.", "让家中的物品一目了然"),
+              ("A simple view of what you have and where it lives.", "清楚查看你有哪些物品，以及它们放在哪里。"),
+              ("Items", "物品总数"),
+              ("Rooms", "房间数量"),
+              ("Found this week", "本周找到"),
+              ("Items by room", "各房间物品统计"),
+              ("A small habit that saves time", "一个节省时间的小习惯"),
+              ("Update an item whenever you move it. Your future self will know exactly where to look.", "每次移动物品后记得更新位置，这样下次就能快速找到它。"),
+              ("item", "件物品"),
+              ("items", "件物品"),
+              ("Edit item", "编辑物品"),
+              ("NOTE", "备注"),
+              ("Found it here", "我在这里找到了"),
+              ("Delete item", "删除物品"),
+              ("Remember a new spot", "记录新物品"),
+              ("Update this spot", "更新物品信息"),
+              ("Add just enough detail to find it without thinking.", "填写足够详细的信息，让你以后轻松找到它。"),
+              ("Item name", "物品名称"),
+              ("e.g. Spare house key", "例如：备用钥匙"),
+              ("Enter an item name", "请输入物品名称"),
+              ("CATEGORY", "物品分类"),
+              ("ROOM", "所在房间"),
+              ("Exact spot", "具体位置"),
+              ("e.g. Top drawer · red pouch", "例如：顶部抽屉·红色收纳袋"),
+              ("Describe the exact spot", "请填写具体位置"),
+              ("Note (optional)", "备注（选填）"),
+              ("Anything useful to remember", "填写需要记住的信息"),
+              ("Cancel", "取消"),
+              ("Save spot", "保存物品"),
+              ("just now", "刚刚"),
+              ("$minutes min ago", "$minutes分钟前"),
+              ("$hours hr ago", "$hours小时前"),
+              ("$days d ago", "$days天前"),
+              ("d MMM", "M月d日"),
+          ]
+
+          model_pairs = [
+              ("Essentials", "重要物品"),
+              ("Documents", "证件文件"),
+              ("Tech", "数码产品"),
+              ("Tools", "工具"),
+              ("Home", "家居用品"),
+              ("Other", "其他"),
+              ("Entryway", "玄关"),
+              ("Living room", "客厅"),
+              ("Bedroom", "卧室"),
+              ("Kitchen", "厨房"),
+              ("Study", "书房"),
+              ("Storage", "储物间"),
+          ]
+
+          replace_strings(ui_file, ui_pairs)
+          replace_strings(model_file, model_pairs)
+
+          xml = strings_file.read_text(encoding="utf-8")
+          old = "<string name=\"app_name\">KeepSpot</string>"
+          new = "<string name=\"app_name\">KeepSpot 物品收纳</string>"
+          if old not in xml:
+              raise RuntimeError("App name source not found")
+          strings_file.write_text(xml.replace(old, new), encoding="utf-8")
+
+          print("Chinese translation completed successfully.")
+          print(f"UI translations: {len(ui_pairs)}")
+          print(f"Model translations: {len(model_pairs)}")
+          PY
+
       - name: Build APK
         run: |
           chmod +x gradlew
@@ -34,5 +148,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: KeepSpot-APK
+          name: KeepSpot-Chinese-APK
           path: app/build/outputs/apk/debug/app-debug.apk
