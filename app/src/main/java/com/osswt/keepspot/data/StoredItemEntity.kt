@@ -16,6 +16,7 @@ data class StoredItemEntity(
     val favorite: Boolean,
     val updatedAt: Long,
     val lastFoundAt: Long?,
+    val photoPath: String?,
 )
 
 fun StoredItemEntity.toDomain() = StoredItem(
@@ -28,6 +29,7 @@ fun StoredItemEntity.toDomain() = StoredItem(
     favorite = favorite,
     updatedAt = updatedAt,
     lastFoundAt = lastFoundAt,
+    photoPath = photoPath,
 )
 
 fun StoredItem.toEntity() = StoredItemEntity(
@@ -40,4 +42,5 @@ fun StoredItem.toEntity() = StoredItemEntity(
     favorite = favorite,
     updatedAt = updatedAt,
     lastFoundAt = lastFoundAt,
+    photoPath = photoPath,
 )
