@@ -110,9 +110,9 @@ jobs:
               ("Cancel", "取消"),
               ("Save spot", "保存物品"),
               ("just now", "刚刚"),
-              ("$minutes min ago", "$minutes分钟前"),
-              ("$hours hr ago", "$hours小时前"),
-              ("$days d ago", "$days天前"),
+              ("$minutes min ago", "${minutes}分钟前"),
+              ("$hours hr ago", "${hours}小时前"),
+              ("$days d ago", "${days}天前"),
               ("d MMM", "M月d日"),
           ]
 
