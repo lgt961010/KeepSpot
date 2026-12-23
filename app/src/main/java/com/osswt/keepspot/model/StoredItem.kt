@@ -10,6 +10,7 @@ data class StoredItem(
     val favorite: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis(),
     val lastFoundAt: Long? = null,
+    val photoPath: String? = null,
 )
 
 enum class ItemCategory(val label: String, val emoji: String) {
