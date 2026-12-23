@@ -893,4 +893,20 @@ private fun relativeTime(timestamp: Long): String {
         else -> SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(timestamp))
     }
 }
-\n\nprivate fun saveKeepSpotPhoto(context: Context, bitmap: Bitmap): String {\n    val dir = File(context.filesDir, "item_photos").apply { mkdirs() }\n    val file = File(dir, "item_${System.currentTimeMillis()}.jpg")\n    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }\n    return file.absolutePath\n}\n\nprivate fun copyKeepSpotPhoto(context: Context, uri: Uri): String? = runCatching {\n    val dir = File(context.filesDir, "item_photos").apply { mkdirs() }\n    val file = File(dir, "item_${System.currentTimeMillis()}.jpg")\n    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } }\n        ?: return null\n    file.absolutePath\n}.getOrNull()\n
+
+
+
+private fun saveKeepSpotPhoto(context: Context, bitmap: Bitmap): String {
+    val dir = File(context.filesDir, "item_photos").apply { mkdirs() }
+    val file = File(dir, "item_${System.currentTimeMillis()}.jpg")
+    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+    return file.absolutePath
+}
+
+private fun copyKeepSpotPhoto(context: Context, uri: Uri): String? = runCatching {
+    val dir = File(context.filesDir, "item_photos").apply { mkdirs() }
+    val file = File(dir, "item_${System.currentTimeMillis()}.jpg")
+    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } }
+        ?: return null
+    file.absolutePath
+}.getOrNull()
