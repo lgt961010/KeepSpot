@@ -2,10 +2,17 @@
 
 package com.osswt.keepspot.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +88,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -95,6 +105,8 @@ import com.osswt.keepspot.model.Rooms
 import com.osswt.keepspot.model.StoredItem
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -629,6 +641,11 @@ private fun ItemDetailSheet(
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 30.dp)) {
+            item.photoPath?.let { path ->
+                val photo = remember(path) { BitmapFactory.decodeFile(path) }
+                if (photo != null) Image(bitmap = photo.asImageBitmap(), contentDescription = item.name, modifier = Modifier.fillMaxWidth().height(210.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop)
+                Spacer(Modifier.height(16.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     modifier = Modifier.size(66.dp),
@@ -693,6 +710,14 @@ private fun ItemEditorSheet(existing: StoredItem?, onDismiss: () -> Unit, onSave
     var note by rememberSaveable(existing?.id) { mutableStateOf(existing?.note.orEmpty()) }
     var categoryName by rememberSaveable(existing?.id) { mutableStateOf(existing?.category?.name ?: ItemCategory.ESSENTIALS.name) }
     var attempted by rememberSaveable { mutableStateOf(false) }
+    var photoPath by rememberSaveable(existing?.id) { mutableStateOf(existing?.photoPath) }
+    val context = LocalContext.current
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
+        if (bitmap != null) photoPath = saveKeepSpotPhoto(context, bitmap)
+    }
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) photoPath = copyKeepSpotPhoto(context, uri)
+    }
     val category = ItemCategory.valueOf(categoryName)
     val validName = InventoryLogic.normalizeName(name)
     val validSpot = InventoryLogic.normalizeLocation(spot)
@@ -848,3 +873,4 @@ private fun relativeTime(timestamp: Long): String {
         else -> SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(timestamp))
     }
 }
+\n\nprivate fun saveKeepSpotPhoto(context: Context, bitmap: Bitmap): String {\n    val dir = File(context.filesDir, "item_photos").apply { mkdirs() }\n    val file = File(dir, "item_${System.currentTimeMillis()}.jpg")\n    FileOutputStream(file).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }\n    return file.absolutePath\n}\n\nprivate fun copyKeepSpotPhoto(context: Context, uri: Uri): String? = runCatching {\n    val dir = File(context.filesDir, "item_photos").apply { mkdirs() }\n    val file = File(dir, "item_${System.currentTimeMillis()}.jpg")\n    context.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { output -> input.copyTo(output) } }\n        ?: return null\n    file.absolutePath\n}.getOrNull()\n
