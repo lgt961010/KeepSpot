@@ -805,6 +805,25 @@ private fun ItemEditorSheet(existing: StoredItem?, onDismiss: () -> Unit, onSave
                 )
             }
             item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("物品照片", style = MaterialTheme.typography.titleMedium)
+                    photoPath?.let { path ->
+                        val photo = remember(path) { BitmapFactory.decodeFile(path) }
+                        if (photo != null) Image(
+                            bitmap = photo.asImageBitmap(),
+                            contentDescription = "物品照片",
+                            modifier = Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(16.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { cameraLauncher.launch(null) }) { Text("拍照") }
+                        OutlinedButton(onClick = { galleryLauncher.launch("image/*") }) { Text("从相册选择") }
+                        if (photoPath != null) TextButton(onClick = { photoPath = null }) { Text("移除") }
+                    }
+                }
+            }
+            item {
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it.take(160) },
@@ -837,6 +856,7 @@ private fun ItemEditorSheet(existing: StoredItem?, onDismiss: () -> Unit, onSave
                                         spot = validSpot,
                                         category = category,
                                         note = note.trim(),
+                                        photoPath = photoPath,
                                     ),
                                 )
                             }
